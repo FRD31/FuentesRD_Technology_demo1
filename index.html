@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Catálogo Digital</title>
+
+<style>
+/* --- TU ESTILO ORIGINAL INTACTO --- */
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f2f2f2}
+header{background:#111;color:white;padding:15px;text-align:center;position:relative}
+#menuBtn{position:absolute;right:15px;top:15px;font-size:22px;display:none;cursor:pointer}
+#menuCliente,#menuAdmin{background:#222}
+#menuCliente{display:flex}
+#menuCliente button{flex:1}
+#menuAdmin{display:none}
+button{padding:15px;border:none;background:#222;color:white;font-size:16px;width:100%}
+.section{display:none;padding:15px}
+#catalogo{display:block}
+.producto{background:white;padding:15px;border-radius:10px;margin-bottom:15px}
+.producto img{width:100%;border-radius:8px;max-height:300px;object-fit:cover}
+.producto b{color:red}
+input,textarea{width:100%;padding:10px;margin-top:8px;font-size:16px;border:1px solid #ccc;border-radius:5px}
+textarea{resize:none}
+.adminBtns button{margin-top:5px;background:#444}
+.redes a{display:inline-block;margin:5px;padding:10px 15px;background:#111;color:white;text-decoration:none;border-radius:8px;font-weight:bold}
+footer{text-align:center;padding:15px;font-size:12px;color:#777}
+</style>
+</head>
+
+<body>
+
+<header>
+<h2>Catálogo de Productos</h2>
+<div id="menuBtn" onclick="toggleMenu()">☰</div>
+</header>
+
+<div id="menuCliente">
+<button onclick="mostrar('catalogo')">📦 Catálogo</button>
+<button onclick="mostrar('entregas')">🚚 Entregas</button>
+</div>
+
+<div id="menuAdmin">
+<button onclick="mostrar('catalogo')">📦 Catálogo</button>
+<button onclick="mostrar('entregas')">🚚 Entregas</button>
+<button onclick="mostrar('admin')">⚙️ Panel Admin</button>
+<button onclick="logout()">🚪 Salir</button>
+</div>
+
+<div id="catalogo" class="section">
+<input id="buscador" placeholder="🔍 Buscar producto..." oninput="render()">
+<div id="lista"></div>
+</div>
+
+<div id="entregas" class="section">
+<h3>Información de Entregas</h3>
+<p id="infoVenta"></p>
+<div class="redes" id="redes"></div>
+</div>
+
+<div id="admin" class="section">
+<h3>Panel Administrativo</h3>
+<input id="nombre" placeholder="Nombre del producto">
+<input id="precio" placeholder="Precio (ej: $150)">
+<textarea id="descripcion" placeholder="Descripción"></textarea>
+<input id="imagenUrl" placeholder="URL de la imagen (https://...)">
+<button onclick="guardarProducto()" style="background:green;margin-top:10px">💾 Guardar producto</button>
+<hr>
+<h3>Información de contacto</h3>
+<textarea id="zona" placeholder="Zona de entregas"></textarea>
+<textarea id="horarios" placeholder="Horarios"></textarea>
+<input id="whatsapp" placeholder="Número WhatsApp (ej: 5512345678)">
+<input id="facebook" placeholder="Link Facebook">
+<input id="instagram" placeholder="Link Instagram">
+<input id="tiktok" placeholder="Link TikTok">
+<button onclick="guardarInfo()" style="background:#0056b3;margin-top:10px">💾 Guardar información</button>
+</div>
+
+<footer id="loginZona">© Catálogo Digital</footer>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-app.js";
+import { getFirestore, collection, addDoc, deleteDoc, doc, updateDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-firestore.js";
+
+/* 🔴 TUS DATOS DE FIREBASE */
+const firebaseConfig = {
+  apiKey: "AlzaSyB2F620M9Zw8mFvRX9RHBQ8ir9wxk4IXjo",
+  authDomain: "catalogo-392cf.firebaseapp.com",
+  projectId: "catalogo-392cf",
+  storageBucket: "catalogo-392cf.appspot.com",
+  messagingSenderId: "1026140572762",
+  appId: "1:1026140572762:web:9224654b818c691722dc63"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+/* 🆔 EL SELLO: SOLO CAMBIA ESTA PALABRA PARA CADA TIENDA */
+const ID_CAJON = "Cat_demo"; 
+
+let admin=false;
+let productos=[];
+let info={};
+
+/* 🔄 CARGA EN TIEMPO REAL (Rutas actualizadas al ID) */
+onSnapshot(collection(db, "tiendas", ID_CAJON, "productos"), snap => {
+  productos = [];
+  snap.forEach(d => productos.push({ id: d.id, ...d.data() }));
+  render();
+});
+
+onSnapshot(doc(db, "tiendas", ID_CAJON, "info", "principal"), d => {
+  if(d.exists()) info = d.data();
+  render();
+});
+
+/* 💾 FUNCIONES CRUD (Rutas actualizadas al ID) */
+window.guardarProducto = async () => {
+  if(!nombre.value || !precio.value || !imagenUrl.value) return alert("Faltan datos");
+  await addDoc(collection(db, "tiendas", ID_CAJON, "productos"), {
+    nombre: nombre.value, precio: precio.value, descripcion: descripcion.value,
+    imagen: imagenUrl.value, agotado: false, fecha: Date.now()
+  });
+  nombre.value = precio.value = descripcion.value = imagenUrl.value = "";
+};
+
+window.editarProducto = async (p) => {
+  const n=prompt("Nombre",p.nombre); const pr=prompt("Precio",p.precio);
+  const d=prompt("Descripción",p.descripcion||""); const i=prompt("Imagen URL",p.imagen);
+  if(!n||!pr||!i) return;
+  await updateDoc(doc(db, "tiendas", ID_CAJON, "productos", p.id), { nombre:n, precio:pr, descripcion:d, imagen:i });
+};
+
+window.borrar = async id => {
+  if(confirm("¿Eliminar?")) await deleteDoc(doc(db, "tiendas", ID_CAJON, "productos", id));
+};
+
+window.toggleAgotado = async (id, estado) => {
+  await updateDoc(doc(db, "tiendas", ID_CAJON, "productos", id), { agotado: !estado });
+};
+
+window.guardarInfo = async () => {
+  await setDoc(doc(db, "tiendas", ID_CAJON, "info", "principal"), {
+    zona: zona.value, horarios: horarios.value, whatsapp: whatsapp.value,
+    facebook: facebook.value, instagram: instagram.value, tiktok: tiktok.value
+  });
+  alert("Guardado en el cajón: " + ID_CAJON);
+};
+
+/* 🖥️ RENDERIZADO ORIGINAL */
+function render(){
+  lista.innerHTML="";
+  const busq=buscador.value.toLowerCase();
+  productos.filter(p=>p.nombre.toLowerCase().includes(busq)).forEach(p=>{
+    const msg=encodeURIComponent(`Hola, me interesa: ${p.nombre}`);
+    lista.innerHTML+=`
+    <div class="producto">
+      <img src="${p.imagen}">
+      <strong>${p.nombre}</strong><br>
+      <span style="color:green;font-weight:bold">${p.precio}</span><br>
+      <small>${p.descripcion||""}</small><br>
+      ${p.agotado?"<b>AGOTADO</b>":""}
+      ${info.whatsapp?`<a href="https://wa.me/52${info.whatsapp}?text=${msg}" target="_blank" style="display:block;margin-top:10px;background:#25D366;color:white;text-align:center;padding:10px;border-radius:8px;text-decoration:none">💬 WhatsApp</a>`:""}
+      ${admin?`<div class="adminBtns"><button onclick='editarProducto(${JSON.stringify(p)})'>✏️ Editar</button><button onclick="toggleAgotado('${p.id}',${p.agotado})">🚫 Agotado</button><button onclick="borrar('${p.id}')">🗑️ Borrar</button></div>`:""}
+    </div>`;
+  });
+  infoVenta.innerHTML=`<b>Zona:</b> ${info.zona||""}<br><b>Horarios:</b> ${info.horarios||""}`;
+  redes.innerHTML="";
+  if(info.whatsapp) redes.innerHTML+=`<a href="https://wa.me/52${info.whatsapp}" target="_blank">WHATSAPP</a>`;
+  ["facebook","instagram","tiktok"].forEach(r=>{ if(info[r]) redes.innerHTML+=`<a href="${info[r]}" target="_blank">${r.toUpperCase()}</a>`; });
+}
+
+/* 🔁 NAVEGACIÓN Y LOGIN ORIGINAL */
+window.mostrar=id=>{ document.querySelectorAll(".section").forEach(s=>s.style.display="none"); document.getElementById(id).style.display="block"; render(); };
+window.toggleMenu=()=>{ menuAdmin.style.display=menuAdmin.style.display==="block"?"none":"block"; };
+window.logout=()=>{ admin=false; menuBtn.style.display="none"; menuAdmin.style.display="none"; menuCliente.style.display="flex"; mostrar("catalogo"); };
+loginZona.addEventListener("touchstart",()=>{
+  setTimeout(()=>{
+    if(prompt("Contraseña admin")==="Fuentesr31."){
+      admin=true; menuBtn.style.display="block"; menuCliente.style.display="none"; menuAdmin.style.display="block"; mostrar("admin");
+    }
+  },3000);
+});
+</script>
+</body>
+</html>
